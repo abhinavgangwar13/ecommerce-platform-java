@@ -17,10 +17,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -29,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 public class OrderIntegrationTest {
 
     @Autowired
@@ -398,5 +407,87 @@ public class OrderIntegrationTest {
 
         mockMvc.perform(get("/api/orders").header("Authorization", adminToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("12. Concurrent purchases for the last item allow only one order and never oversell")
+    void testConcurrentLastItemPurchaseOnlyOneSucceeds() throws Exception {
+        // Create a scarce product with stock = 1
+        ProductRequest scarceProduct = new ProductRequest(
+                "Scarce Last Item",
+                "Only one unit available",
+                new BigDecimal("50.00"),
+                1,
+                "Electronics",
+                "http://example.com/scarce.png"
+        );
+        MvcResult createResult = mockMvc.perform(post("/api/products")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(scarceProduct)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long scarceProductId = objectMapper.readTree(createResult.getResponse().getContentAsString()).get("id").asLong();
+
+        // Both buyers add the last remaining unit to their carts
+        mockMvc.perform(post("/api/cart/items")
+                        .header("Authorization", buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AddToCartRequest(scarceProductId, 1))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/cart/items")
+                        .header("Authorization", buyer2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AddToCartRequest(scarceProductId, 1))))
+                .andExpect(status().isCreated());
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch readyLatch = new CountDownLatch(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        MvcResult result1;
+        MvcResult result2;
+        try {
+            Callable<MvcResult> placeOrderBuyer1 = () -> {
+                readyLatch.countDown();
+                startLatch.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(post("/api/orders").header("Authorization", buyerToken)).andReturn();
+            };
+
+            Callable<MvcResult> placeOrderBuyer2 = () -> {
+                readyLatch.countDown();
+                startLatch.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(post("/api/orders").header("Authorization", buyer2Token)).andReturn();
+            };
+
+            Future<MvcResult> future1 = pool.submit(placeOrderBuyer1);
+            Future<MvcResult> future2 = pool.submit(placeOrderBuyer2);
+
+            assertTrue(readyLatch.await(5, TimeUnit.SECONDS));
+            startLatch.countDown();
+
+            result1 = future1.get(10, TimeUnit.SECONDS);
+            result2 = future2.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        List<MvcResult> results = List.of(result1, result2);
+        long createdCount = results.stream().filter(r -> r.getResponse().getStatus() == 201).count();
+        List<MvcResult> rejectedResults = results.stream()
+                .filter(r -> r.getResponse().getStatus() == 400 || r.getResponse().getStatus() == 409)
+                .toList();
+
+        assertEquals(1, createdCount, "Exactly one concurrent buyer should succeed (201 Created)");
+        assertEquals(1, rejectedResults.size(), "The competing buyer should be cleanly rejected (400/409)");
+
+        JsonNode rejectedBody = objectMapper.readTree(rejectedResults.get(0).getResponse().getContentAsString());
+        assertTrue(rejectedBody.hasNonNull("message") && !rejectedBody.get("message").asText().isBlank(),
+                "Rejected concurrent order should return a clear error message");
+
+        var finalProduct = productRepository.findById(scarceProductId).orElseThrow();
+        assertEquals(0, finalProduct.getStockQuantity(), "Stock must be 0 and never negative");
+        assertEquals(1, orderRepository.count(), "Only one order should exist in the database");
     }
 }

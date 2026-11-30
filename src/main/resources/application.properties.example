@@ -10,6 +10,9 @@ spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
 # JWT Configuration Template (Provide a 256-bit secret key in environment)
 app.jwt.secret=${JWT_SECRET}
 
+# Trusted CORS Origins Template (comma-separated; leave empty for strict same-origin only)
+app.cors.allowed-origins=${CORS_ALLOWED_ORIGINS:}
+
 # JPA / Hibernate Configuration
 spring.jpa.hibernate.ddl-auto=update
 spring.jpa.show-sql=true

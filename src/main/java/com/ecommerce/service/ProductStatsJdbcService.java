@@ -2,8 +2,10 @@ package com.ecommerce.service;
 
 import com.ecommerce.dao.ProductStatsJdbcDao;
 import com.ecommerce.dto.ProductStatsJdbcResponse;
+import com.ecommerce.dto.StockAdjustmentResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Service providing product analytics powered by the explicit JDBC DAO implementation.
@@ -42,5 +44,24 @@ public class ProductStatsJdbcService {
             throw new IllegalArgumentException("Minimum stock cannot be negative.");
         }
         return productStatsJdbcDao.countProductsWithStockGreaterThan(minStock);
+    }
+
+    /**
+     * Adjust product stock by a positive or negative delta within a Spring-managed transaction
+     * coordinated with JPA/Hibernate via {@link org.springframework.jdbc.datasource.DataSourceUtils}.
+     *
+     * @param productId  Target product ID
+     * @param adjustment Positive or negative stock delta
+     * @return StockAdjustmentResponse containing previous, updated, and adjustment values
+     */
+    @Transactional
+    public StockAdjustmentResponse adjustProductStock(Long productId, Integer adjustment) {
+        if (productId == null || productId <= 0) {
+            throw new IllegalArgumentException("Product ID must be a positive number.");
+        }
+        if (adjustment == null || adjustment == 0) {
+            throw new IllegalArgumentException("Adjustment quantity must be non-zero.");
+        }
+        return productStatsJdbcDao.adjustStock(productId, adjustment);
     }
 }
