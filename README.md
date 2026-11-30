@@ -162,7 +162,7 @@ ecommerce-platform/
 │   │       ├── application.properties         # Environment-driven configuration
 │   │       └── application.properties.example # Safe configuration template
 │   └── test/
-│       └── java/com/ecommerce/    # 82 automated integration & unit tests
+│       └── java/com/ecommerce/    # 112 automated tests
 ├── .gitignore                     # Git ignore rules for build artifacts and secrets
 ├── mvnw                           # Linux/macOS Maven wrapper script
 ├── mvnw.cmd                       # Windows Maven wrapper script
@@ -277,7 +277,7 @@ Run the complete test suite with the Maven wrapper:
 ```text
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 82, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 112, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] BUILD SUCCESS
 ```
