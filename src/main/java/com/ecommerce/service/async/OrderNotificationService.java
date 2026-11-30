@@ -60,7 +60,7 @@ public class OrderNotificationService {
      */
     public CompletableFuture<Void> sendOrderConfirmationAsync(Long orderId, String recipientEmail) {
         OrderNotificationTask task = new OrderNotificationTask(orderId, recipientEmail, "CONFIRMATION", this);
-        return CompletableFuture.runAsync(task, executorService);
+        return submitAsyncTask(task, orderId);
     }
 
     /**
@@ -72,7 +72,16 @@ public class OrderNotificationService {
      */
     public CompletableFuture<Void> sendOrderCancellationAsync(Long orderId, String recipientEmail) {
         OrderNotificationTask task = new OrderNotificationTask(orderId, recipientEmail, "CANCELLATION", this);
-        return CompletableFuture.runAsync(task, executorService);
+        return submitAsyncTask(task, orderId);
+    }
+
+    private CompletableFuture<Void> submitAsyncTask(OrderNotificationTask task, Long orderId) {
+        try {
+            return CompletableFuture.runAsync(task, executorService);
+        } catch (RejectedExecutionException ex) {
+            log.error("Async notification executor rejected task for order #{}", orderId, ex);
+            return CompletableFuture.completedFuture(null);
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -22,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 public class AuthIntegrationTest {
 
     @Autowired
@@ -43,7 +45,7 @@ public class AuthIntegrationTest {
         mockMvc.perform(get("/api/health/db"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.databaseStatus").value("CONNECTED"))
-                .andExpect(jsonPath("$.catalog").value("ecommerce_db"));
+                .andExpect(jsonPath("$.catalog").value("ecommerce_test_db"));
     }
 
     @Test

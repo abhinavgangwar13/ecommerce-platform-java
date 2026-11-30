@@ -1,11 +1,16 @@
 package com.ecommerce.service.async;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Core Java Multithreading Task.
  * Implements java.lang.Runnable to represent an asynchronous background unit of work
  * for sending order notifications (order confirmation, cancellation, status updates).
  */
 public class OrderNotificationTask implements Runnable {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderNotificationTask.class);
 
     private final Long orderId;
     private final String recipientEmail;
@@ -21,8 +26,12 @@ public class OrderNotificationTask implements Runnable {
 
     @Override
     public void run() {
-        // Asynchronously process the notification and record into thread-safe shared state
-        notificationService.recordNotification(orderId, recipientEmail, notificationType);
+        try {
+            // Asynchronously process the notification and record into thread-safe shared state
+            notificationService.recordNotification(orderId, recipientEmail, notificationType);
+        } catch (RuntimeException ex) {
+            log.error("Error processing async {} notification for order #{}", notificationType, orderId, ex);
+        }
     }
 
     public Long getOrderId() {
